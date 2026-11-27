@@ -1,0 +1,9 @@
+{
+  "source": "https://github.com/KosukeFukazawa/smpl2bvh",
+  "commit": "08ca08d5cc41ab6d45e95cfbad919b14245bbf73",
+  "files": {
+    "smpl2bvh_io.py": "90b5b3b4833f54d459074893292b1c56a7675666457ca80d4662c974378ed601",
+    "SMPL2BVH_LICENSE": "d6d0279070a50a34dcd8a513f4337b371c74d525f3fff30b1b6b3e9ccf0b6b3d"
+  },
+  "upstream_files_modified": false
+}

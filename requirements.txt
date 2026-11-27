@@ -1,0 +1,12 @@
+numpy==2.2.6
+torch==2.7.1
+torchvision==0.22.1
+scipy==1.15.3
+huggingface-hub==0.34.4
+av==19.0.0
+opencv-python==4.11.0.86
+ultralytics==8.3.200
+lap==0.5.12
+yacs==0.1.8
+pycolmap==3.12.6
+-e runtime/upstream

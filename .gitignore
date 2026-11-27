@@ -1,0 +1,45 @@
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Node / Electron build artifacts
+app/node_modules/
+dist/
+*.exe
+
+# Downloaded runtimes, FFprobe, and upstream checkout (created by setup.ps1)
+/runtime/
+
+# Pretrained weights & licensed body models (never commit large/licensed binaries)
+/assets/
+*.ckpt
+*.pth
+*.pt
+*.safetensors
+*.onnx
+*.npz
+*.pkl
+
+# Local capture storage, generated outputs, and sample/user videos
+/runs/
+/output/
+/demo_assets/
+/temp_thumbs/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.bvh
+*.fbx
+*.glb
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.vscode/
+.idea/
