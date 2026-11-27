@@ -1,172 +1,143 @@
 # QuickMotion
 
-**QuickMotion** is an open-source Windows desktop application and local processing pipeline for reconstructing 3D human skeletal motion from monocular video (`MP4`, `MOV`, `AVI`) and exporting industry-standard **BVH (Biovision Hierarchy)** animation files ready for tools such as Blender.
+**Markerless video → BVH animation, on your Windows laptop.**
 
-It wraps a pinned **GVHMR** world-grounded 3D motion recovery pipeline inside a local Python HTTP backend, single-job queue worker, custom **SMPL-X to BVH** skeletal retargeting adapters, and an **Electron** desktop interface featuring synchronized video and interactive 3D skeleton playback.
+QuickMotion is a Windows desktop application that recovers 3D human skeletal motion from ordinary video and exports standard BVH files ready to use in Blender. No motion capture suit, no markers, no cloud upload — everything runs locally on your machine.
+
+It uses [GVHMR](https://github.com/zju3dv/GVHMR) (a world-grounded human motion recovery model) under the hood, wrapped in a local Python service and an Electron desktop interface.
+
+---
+
+## What it does
+
+1. You drop in a video (MP4, MOV, or AVI, up to 2 GB)
+2. QuickMotion detects the person, estimates their 3D skeleton frame by frame, and reconstructs the full body motion in world coordinates
+3. It exports a BVH file you can import directly into Blender and retarget to any character rig
+
+The desktop app runs entirely on CPU, so it works on any standard Windows laptop. Processing is slow (a few minutes per second of footage on a mid-range machine) but requires no internet connection and no GPU.
+
+---
+
+## Screenshots
+
+> _Desktop UI: job queue and 3D skeleton preview coming soon_
 
 ---
 
 ## Features
 
-- **Desktop Workflow (Electron + Local Python Service):** Upload videos up to 2 GB (`MP4`, `MOV`, `AVI`), monitor progress, cancel or retry interrupted jobs, and preview recovered 3D skeletons alongside the original footage.
-- **Content-Hash Library & Caching:** Completed captures are indexed by video SHA-256 hash and camera mode so identical uploads reuse saved outputs automatically without re-running inference.
-- **Fixed & Moving Camera Support:** Supports stationary cameras as well as moving cameras (using SimpleVO trajectory estimation).
-- **BVH Export with Skeletal Adapters:** Produces both a 52-joint Mixamo-style retargeted BVH (`world_retarget_m.bvh`, default UI download) with a separate T-pose reference (`reference_tpose_m.bvh`) and a full 52-joint native character BVH (`world_character_m.bvh`), using continuous ZXY Euler angle unwrapping.
-- **CPU & Optional CUDA CLI Support:** The desktop application executes on local CPU by default so it runs on standard Windows laptops without a dedicated GPU, while the command-line runner (`run.py`) also supports `--device cuda` for faster 2D preprocessing on NVIDIA GPUs.
+| Feature | Details |
+|---|---|
+| **Formats** | MP4, MOV, AVI — up to 2 GB |
+| **Camera modes** | Fixed camera or moving/handheld camera (uses SimpleVO) |
+| **BVH output** | 52-joint Mixamo-style rig, ZXY Euler order, metres |
+| **T-pose reference** | Included alongside every animation file |
+| **Job library** | Videos are hashed so identical uploads reuse saved results |
+| **GPU acceleration** | Optional CUDA 12.6 support for faster 2D preprocessing |
+| **Runs locally** | No internet required after setup; no data leaves your machine |
 
 ---
 
-## Architecture
+## Requirements
 
-```text
-QuickMotion/
-├── app/
-│   ├── desktop/main.cjs      # Electron main process, window lifecycle & Python backend launcher
-│   ├── ui/                   # Static frontend (Home, Library, New Capture, 3D Skeleton Preview, Help)
-│   ├── server.py             # Localhost authenticated HTTP API & media streaming server
-│   ├── worker.py             # Single-job background queue manager & subprocess runner
-│   ├── cache.py              # Persistent content-hash capture library & retry-safe storage
-│   ├── validation.py         # Input container & frame-readability checks
-│   ├── capabilities.py       # Local CPU / NVIDIA / CUDA environment inspection
-│   └── package.json          # Electron dependency manifest
-├── adapters/
-│   ├── native_body.py        # 22-joint native SMPL-X forward kinematics & BVH serialization
-│   ├── character_rig.py      # 52-joint character BVH geometry & export
-│   ├── retarget_rig.py       # Mixamo-style 52-joint retargeting, T-pose reference & bone map
-│   ├── written_preview.py    # Written BVH joint-graph reader for the 3D preview UI
-│   └── smpl2bvh_io.py        # Low-level BVH text writer (ZXY Euler order)
-├── run.py                    # End-to-end CLI pipeline runner & preflight checker
-├── video_timing.py           # PyAV decoding, upright rotation normalization & frame staging
-├── calibration.py            # Source intrinsics sidecar & focal-length resolution
-├── setup.ps1                 # Automated Windows setup (FFprobe, pinned GVHMR, Python env, Electron)
-├── install_ffprobe.ps1       # Verified FFprobe installer (downloads to runtime/ffmpeg)
-├── download_checkpoints.py   # Verified Hugging Face checkpoint downloader (~5.56 GB)
-├── CHECKPOINT_SOURCE.json    # Pinned checkpoint repository, revision & SHA-256 manifest
-├── FFPROBE_SOURCE.json       # Pinned FFprobe archive & SHA-256 manifest
-├── requirements.txt          # Direct Python package versions
-├── requirements.lock         # Tested locked Python dependency set
-└── StartQuickMotion.cmd      # Windows desktop launcher
-```
+**Operating system:** Windows 10 or Windows 11 (64-bit)
+
+**Install these before running setup:**
+
+| Tool | Why |
+|---|---|
+| [Git for Windows](https://git-scm.com/downloads/win) | Clones this repo and the upstream GVHMR fork |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) | Creates the Python 3.12 virtual environment |
+| [Node.js LTS](https://nodejs.org/) | Installs Electron for the desktop UI |
+| [Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe) | Required by PyTorch on Windows |
+
+**Disk space:** 12–15 GB free (Python environment + Electron + FFprobe + ~5.56 GB model weights)
 
 ---
 
-## Prerequisites (Windows 10 / 11, 64-bit)
+## Setup
 
-Before setting up the project from source, install the following tools:
-
-1. **Git for Windows** — required to clone this repository and fetch the pinned upstream GVHMR checkout (`git` must be on `PATH`).
-2. **uv (Python package & environment manager)** — install from [https://docs.astral.sh/uv/getting-started/installation/](https://docs.astral.sh/uv/getting-started/installation/). `setup.ps1` uses `uv` to create a Python `3.12.12` virtual environment in `.venv/`.
-3. **Node.js (LTS)** — provides `npm` to install Electron inside `app/`.
-4. **Microsoft Visual C++ Redistributable (x64)** — required by PyTorch and native libraries on Windows (`https://aka.ms/vc14/vc_redist.x64.exe`).
-5. **Disk space:** Plan at least **12–15 GB** of free space for the Python environment, Electron binaries, FFprobe, and pretrained model checkpoints (~5.56 GB for the 4 public weights plus SMPL-X).
-
----
-
-## Setup Guide
-
-### 1. Clone the repository
+### 1. Clone
 
 ```powershell
-git clone <your-repo-url> QuickMotion
+git clone https://github.com/AbdulMueed1a/QuickMotion.git
 cd QuickMotion
 ```
 
-### 2. Run the environment setup script
+### 2. Run the setup script
 
-Run `setup.ps1` from PowerShell inside the repository root. This script:
-- Downloads and SHA-256-verifies `ffprobe` into `runtime/ffmpeg/`
-- Clones the pinned Windows-compatible GVHMR fork into `runtime/upstream/` (`e3876097a9c4d9c1758d058d9e70c64f0cdba4c4`)
-- Creates `.venv/` (Python `3.12.12`) and installs `PyTorch 2.7.1`, `torchvision 0.22.1`, and all locked dependencies
-- Installs Electron UI packages in `app/` via `npm` (if `npm` is on `PATH`)
-- Runs `run.py --preflight` to report remaining model files
-
-**For standard CPU setup (matches desktop app execution):**
+This downloads FFprobe, clones the pinned GVHMR fork, creates `.venv/` with all Python dependencies, and installs the Electron packages.
 
 ```powershell
+# CPU only (runs the desktop app)
 .\setup.ps1 -TorchBackend cpu
-```
 
-**Or for NVIDIA CUDA 12.6 CLI acceleration (optional):**
-
-```powershell
+# Optional: NVIDIA CUDA 12.6 (faster 2D preprocessing)
 .\setup.ps1 -TorchBackend cu126
 ```
 
-If Node.js was not installed when `setup.ps1` ran, install `app/` dependencies manually once Node.js is available:
+If you install Node.js after running setup, run this once to finish the Electron install:
 
 ```powershell
-cd app
-npm install
-cd ..
+cd app; npm install; cd ..
 ```
 
-### 3. Download the public pretrained weights
-
-Run the verified checkpoint downloader to fetch the four public checkpoints (`~5.56 GB` total) into `assets/checkpoints/`:
+### 3. Download the model weights (~5.56 GB)
 
 ```powershell
 .\.venv\Scripts\python.exe download_checkpoints.py
 ```
 
-This downloads and verifies SHA-256 hashes against `CHECKPOINT_SOURCE.json` for:
-- `assets/checkpoints/gvhmr/gvhmr_siga24_release.ckpt`
-- `assets/checkpoints/hmr2/epoch=10-step=25000.ckpt`
-- `assets/checkpoints/vitpose/vitpose-h-multi-coco.pth`
-- `assets/checkpoints/yolo/yolov8x.pt`
+This fetches four pretrained checkpoints from Hugging Face and verifies their SHA-256 hashes against `CHECKPOINT_SOURCE.json`:
 
-### 4. Add the licensed SMPL-X body model (manual step)
-
-Due to third-party licensing restrictions, the SMPL-X body model cannot be bundled or automatically redistributed in this repository:
-
-1. Register and download **SMPL-X** (`SMPLX_NEUTRAL.npz`) from the official SMPL-X portal: [https://smpl-x.is.tue.mpg.de/](https://smpl-x.is.tue.mpg.de/)
-2. Place `SMPLX_NEUTRAL.npz` at the exact path below:
-
-```text
-assets/
-└── checkpoints/
-    ├── body_models/
-    │   └── smplx/
-    │       └── SMPLX_NEUTRAL.npz      <-- place licensed SMPL-X model here
-    ├── gvhmr/
-    │   └── gvhmr_siga24_release.ckpt
-    ├── hmr2/
-    │   └── epoch=10-step=25000.ckpt
-    ├── vitpose/
-    │   └── vitpose-h-multi-coco.pth
-    └── yolo/
-        └── yolov8x.pt
+```
+assets/checkpoints/gvhmr/gvhmr_siga24_release.ckpt
+assets/checkpoints/hmr2/epoch=10-step=25000.ckpt
+assets/checkpoints/vitpose/vitpose-h-multi-coco.pth
+assets/checkpoints/yolo/yolov8x.pt
 ```
 
-### 5. Verify setup with preflight
+### 4. Add the SMPL-X body model (manual — licensed separately)
 
-Confirm every Python module, `ffprobe`, public checkpoint, and `SMPLX_NEUTRAL.npz` is detected:
+The SMPL-X body shape model requires a free registration and cannot be bundled here.
+
+1. Register and download `SMPLX_NEUTRAL.npz` from [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de/)
+2. Place it at exactly this path:
+
+```
+assets/checkpoints/body_models/smplx/SMPLX_NEUTRAL.npz
+```
+
+### 5. Verify everything is ready
 
 ```powershell
 .\.venv\Scripts\python.exe run.py --preflight
 ```
 
-When everything is ready, the output reports `"ready": true` and exits with code `0`.
+When all files are present and all modules load, this prints `"ready": true` and exits with code 0.
 
 ---
 
 ## Running QuickMotion
 
-### Option A: Desktop Application
+### Desktop app (recommended)
 
-Double-click **`StartQuickMotion.cmd`** in the repository root, or launch Electron from a terminal:
+Double-click **`StartQuickMotion.cmd`** in the repository root.
+
+Or from a terminal:
 
 ```powershell
 cd app
 npm start
 ```
 
-The Electron launcher automatically starts the authenticated local Python service (`app/server.py`), loads the desktop interface, and stores captured jobs and generated BVH outputs in `%LOCALAPPDATA%\QuickMotionGVHMR\` (or `$env:QUICKMOTION_DATA` if set).
+The app starts the local Python service, opens the desktop window, and stores all outputs in `%LOCALAPPDATA%\QuickMotionGVHMR\` by default. Set `$env:QUICKMOTION_DATA` to change the storage folder.
 
-> **Note:** The desktop UI invokes the pipeline in CPU mode (`--device cpu`) for broad compatibility. Full-video motion recovery on CPU is offline work and can take several minutes per second of footage depending on hardware.
+> **Processing time:** CPU motion recovery takes a few minutes per second of footage. The app shows progress and lets you cancel or retry any job.
 
-### Option B: Command-Line Pipeline (`run.py`)
+### Pipeline runner (`run.py`)
 
-You can also run the motion recovery and BVH export pipeline directly from the command line (including optional CUDA acceleration for 2D preprocessing if you installed the `cu126` backend):
+You can run the pipeline directly without the desktop UI:
 
 ```powershell
 .\.venv\Scripts\python.exe run.py `
@@ -177,38 +148,85 @@ You can also run the motion recovery and BVH export pipeline directly from the c
   --standard-rig
 ```
 
-Key flags:
-- `--camera static | moving` — Choose `moving` for panning/handheld footage (uses SimpleVO).
-- `--device cpu | cuda` — Preprocessing device (`cuda` requires a CUDA-enabled PyTorch install and NVIDIA GPU).
-- `--standard-rig` — Exports the 52-joint Mixamo-style BVH (`world_retarget_m.bvh`), `reference_tpose_m.bvh`, `retarget_bone_map.csv`, and `world_character_m.bvh`.
-- `--motion path\to\raw_motion.npz` — Re-export BVH files from an existing saved `raw_motion.npz` without re-running neural inference.
+**Key flags:**
+
+| Flag | Description |
+|---|---|
+| `--camera static \| moving` | `moving` enables SimpleVO for handheld/panning footage |
+| `--device cpu \| cuda` | `cuda` requires the `cu126` PyTorch backend and an NVIDIA GPU |
+| `--standard-rig` | Exports the 52-joint Mixamo-style BVH and T-pose reference |
+| `--motion path\to\raw_motion.npz` | Re-exports BVH from a saved result without re-running inference |
 
 ---
 
-## Output Files & Importing into Blender
+## Output files
 
 Each completed run folder contains:
-- **`world_retarget_m.bvh`** — Standard 52-joint Mixamo-style skeletal animation (default file downloaded by the desktop UI; root positions and bone offsets in **metres**, rotations in **degrees**, **ZXY** Euler order).
-- **`reference_tpose_m.bvh`** — Matching 1-frame T-pose reference skeleton.
-- **`world_character_m.bvh`** — Full SMPL-X 52-joint native rig hierarchy.
-- **`raw_motion.npz`** — Saved SMPL-X motion parameters for fast re-export.
-- **`retarget_bone_map.csv`** — Bone mapping reference between exported joints and Mixamo naming conventions.
 
-In **Blender**, use **File → Import → Motion Capture (.bvh)** with default scale `1.00` (metres) and retarget onto your target character rig.
+| File | Description |
+|---|---|
+| `world_retarget_m.bvh` | **Main output.** 52-joint Mixamo-style animation (metres, ZXY Euler) |
+| `reference_tpose_m.bvh` | Matching 1-frame T-pose reference |
+| `world_character_m.bvh` | Full SMPL-X 52-joint native character BVH |
+| `raw_motion.npz` | Saved SMPL-X parameters for fast re-export |
+| `retarget_bone_map.csv` | Bone mapping between exported joints and Mixamo names |
 
----
+### Importing into Blender
 
-## Limitations
-
-- Single-subject capture: when multiple people appear in a frame, the tracker selects one primary track.
-- Finger and facial expressions are not estimated from video; distal joints use neutral rest geometry.
-- Monocular video cannot observe all hidden depth under heavy occlusion or rapid motion blur.
+**File → Import → Motion Capture (.bvh)** — use scale `1.00` (the BVH is already in metres). Then retarget `world_retarget_m.bvh` onto your character rig using the bone map as a reference.
 
 ---
 
-## Third-Party Credits & Licenses
+## Project structure
 
-- **GVHMR:** Uses the pinned Windows-compatible community port (`ryanrudes/gvhmr`, commit `e3876097a9c4d9c1758d058d9e70c64f0cdba4c4`) and public weights (`camenduru/GVHMR`).
-- **SMPL-X:** Requires separate registration and acceptance of the SMPL-X license ([https://smpl-x.is.tue.mpg.de/](https://smpl-x.is.tue.mpg.de/)).
-- **smpl2bvh:** Retained BVH serializer from `KosukeFukazawa/smpl2bvh` (license in `adapters/SMPL2BVH_LICENSE`).
-- **Desktop UI & Fonts:** Interface layout and font licensing notices are documented in `app/NOTICE.txt` and `app/ui/assets/OFL-*.txt`.
+```
+QuickMotion/
+├── app/
+│   ├── desktop/main.cjs      # Electron main process
+│   ├── ui/                   # Desktop frontend (HTML/JS/CSS)
+│   ├── server.py             # Local authenticated HTTP API
+│   ├── worker.py             # Background job queue
+│   ├── cache.py              # Content-hash job library
+│   ├── validation.py         # Input video checks
+│   └── capabilities.py      # CPU / CUDA environment detection
+├── adapters/
+│   ├── retarget_rig.py       # Mixamo-style 52-joint retargeting
+│   ├── character_rig.py      # Native SMPL-X character BVH
+│   ├── native_body.py        # SMPL-X forward kinematics
+│   ├── written_preview.py    # BVH reader for the 3D preview UI
+│   └── smpl2bvh_io.py        # BVH file writer (ZXY Euler)
+├── run.py                    # Pipeline runner and preflight checker
+├── video_timing.py           # Video decoding and frame staging
+├── calibration.py            # Focal length and camera intrinsics
+├── setup.ps1                 # Automated Windows setup script
+├── download_checkpoints.py   # Verified model weight downloader
+├── requirements.txt          # Direct Python dependencies
+├── requirements.lock         # Locked tested dependency set
+└── StartQuickMotion.cmd      # Desktop launcher shortcut
+```
+
+---
+
+## Known limitations
+
+- **One person per video.** When multiple people are in frame, the tracker follows one primary subject.
+- **No hands or face.** Finger and facial motion are not estimated; distal joints use a neutral rest pose.
+- **Depth ambiguity.** Monocular video cannot recover hidden depth under heavy occlusion or fast motion blur.
+- **Windows only.** The setup scripts and paths target Windows 10/11. Linux/macOS would need manual adaptation.
+
+---
+
+## Third-party credits
+
+| Component | Source |
+|---|---|
+| **GVHMR** | Windows-compatible fork: [`ryanrudes/gvhmr`](https://github.com/ryanrudes/gvhmr) @ `e387609`, weights: [`camenduru/GVHMR`](https://huggingface.co/camenduru/GVHMR) |
+| **SMPL-X** | Max Planck Institute — requires separate registration at [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de/) |
+| **smpl2bvh** | BVH serializer adapted from [`KosukeFukazawa/smpl2bvh`](https://github.com/KosukeFukazawa/smpl2bvh) — license in `adapters/SMPL2BVH_LICENSE` |
+| **Fonts** | Inter (OFL) and Istok Web (OFL) — licenses in `app/ui/assets/` |
+
+---
+
+## License
+
+This repository contains original code for the desktop application, pipeline adapters, and setup tooling. Third-party components carry their own licenses as noted above. The SMPL-X body model is not included and requires separate acceptance of the SMPL-X license terms.
