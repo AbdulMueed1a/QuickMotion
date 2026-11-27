@@ -1,0 +1,7 @@
+The requested QuickMotion interface is retained from:
+https://github.com/AliMardanTalpur/QuickMotion_Mocap/tree/f60bf3c9f5e17bdae7ad90269f34868f4d7c84d5/ui
+
+Only its interface files and font notices are used. The processing service,
+content-hash cache and desktop launcher here use this project's independent
+GVHMR pipeline. The source repository has no top-level redistribution licence;
+permission must be resolved before distributing its interface publicly.

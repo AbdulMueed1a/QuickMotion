@@ -1,0 +1,13 @@
+{
+  "name": "quickmotion-gvhmr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GVHMR desktop motion capture",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "41.10.7"
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0f12">
+  <title>QuickMotion</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/help.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#app">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="/" data-route="/" aria-label="QuickMotion home" translate="no">
+      <span class="brand-icon" aria-hidden="true">
+        <img class="brand-polygon" src="/assets/logo-polygon.svg" alt="">
+        <img class="brand-bolt" src="/assets/logo-bolt.svg" alt="">
+      </span>
+      <span class="brand-wordmark"><span>Quick</span>Motion</span>
+    </a>
+    <div class="topbar-actions">
+      <button class="upload-button" id="header-upload" type="button" aria-label="New capture">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New capture</span>
+      </button>
+      <button class="avatar-button" id="profile-button" type="button" aria-label="System status" aria-expanded="false">
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect x="3" y="4" width="26" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 23v5m-7 0h14" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+      <div class="profile-popover" id="profile-popover" hidden></div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <nav class="nav-panel">
+        <a href="/" data-route="/" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/></svg><span>Home</span></a>
+        <a href="/assets" data-route="/assets" data-nav="assets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="15" width="7" height="7" rx="1.5"/><rect x="14" y="15" width="7" height="7" rx="1.5"/></svg><span>Library</span></a>
+        <a href="/capture" data-route="/capture" data-nav="capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12m-4-8 4-4 4 4M4 15v5h16v-5"/></svg><span>New capture</span></a>
+        <a href="/docs" data-route="/docs" data-nav="docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.5 1.5c-1 .7-2 1-2 2.5M12 16h.01"/></svg><span>Help</span></a>
+      </nav>
+    </aside>
+    <main id="app" tabindex="-1" aria-label="Page content"></main>
+  </div>
+
+  <input id="video-file" name="video" aria-label="Choose video" class="visually-hidden" type="file" accept=".mp4,.avi,.mov,video/mp4,video/quicktime,video/x-msvideo">
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
