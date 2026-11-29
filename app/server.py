@@ -18,13 +18,15 @@ class Application:
         self.token = token
         self.port = 0
         self.worker = Worker(self.library, sys.executable)
+        if self.worker is not None:
+            self.worker.cuda_python = lambda: self.system.get('cuda_python')
         self.artifact_lock = threading.RLock()
         from run import preflight
         p = preflight(ROOT / 'assets/checkpoints', ROOT / 'assets/checkpoints/body_models', inference=True)
         missing = p['missing_python_modules'] + p['missing_executables'] + [k for k, v in p['assets'].items() if not v['present']]
         if not shutil.which('git'):
             missing.append('git')
-        self.system = dict(ready=p['ready'] and not missing, device='Local CPU processing', missing=missing, warnings=self.library.warnings)
+        self.system = dict(ready=p['ready'] and not missing, device='Auto (GPU when available, else CPU)', cuda_available=False, cuda_checked=False, cuda_python=None, missing=missing, warnings=self.library.warnings)
         self.system['checking']=False
         self.capability_folder=Path(os.getenv('LOCALAPPDATA',str(data)))/'QuickMotionGVHMR'
         self.capability_lock=threading.Lock()
@@ -34,7 +36,7 @@ class Application:
         if not self.capability_lock.acquire(blocking=False):return
         self.system['checking']=True
         def check():
-            try:self.system.update(cached_capabilities(self.capability_folder,force))
+            try:self.system.update(cached_capabilities(self.capability_folder,force,root=ROOT))
             except Exception:self.system.update(checking=False,cuda_checked=False,hardware_checked=False)
             finally:self.capability_lock.release()
         threading.Thread(target=check,daemon=True).start()
@@ -204,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/jobs':
                 return self.send_json({'jobs': self.app.library.list()})
             if path == '/api/system':
-                return self.send_json(self.app.system)
+                return self.send_json({k: v for k, v in self.app.system.items() if k != 'cuda_python'})
             match = re.fullmatch('/api/jobs/([0-9a-f]{20})/(points|files/([a-z_]+))', path)
             if match:
                 job = self.app.library.jobs[match[1]]
@@ -236,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if parsed.path=='/api/system/recheck':
                 self.app.check_system(force=True)
-                return self.send_json(self.app.system,202)
+                return self.send_json({k: v for k, v in self.app.system.items() if k != 'cuda_python'},202)
             if parsed.path == '/api/jobs':
                 size = int(self.headers.get('Content-Length', '0'))
                 if size <= 0 or size > 2 * 1024 ** 3:
@@ -244,6 +246,9 @@ class Handler(BaseHTTPRequestHandler):
                 camera = query.get('camera', ['saved'])[0]
                 if camera not in ('saved', 'static', 'moving'):
                     return self.send_json({'error': 'Unknown camera mode'}, 400)
+                device = query.get('device', ['cpu'])[0]
+                if device not in ('auto', 'cpu', 'cuda'):
+                    return self.send_json({'error': 'Unknown processing device'}, 400)
                 filename = Path(urllib.parse.unquote(self.headers.get('X-Filename', 'video.mp4'))).name
                 suffix = Path(filename).suffix.lower()
                 if suffix not in ('.mp4', '.avi', '.mov'):
@@ -268,8 +273,16 @@ class Handler(BaseHTTPRequestHandler):
                     if not cached and not self.app.system['ready']:
                         temp.unlink(missing_ok=True)
                         return self.send_json({'error': 'New captures are unavailable because required runtime files or models are missing. Copy or extract the complete portable folder, restart, and check System status. Saved captures still work.'}, 503)
+                    lock = getattr(self.app, 'capability_lock', None)
+                    if not cached and device in ('auto', 'cuda') and self.app.system.get('checking') and lock is not None:
+                        with lock:
+                            pass
+                    resolved_device = ('cuda' if self.app.system.get('cuda_available') else 'cpu') if device == 'auto' else device
+                    if not cached and resolved_device == 'cuda' and not self.app.system.get('cuda_available'):
+                        temp.unlink(missing_ok=True)
+                        return self.send_json({'error': 'CUDA GPU processing is unavailable on this computer or runtime. Select CPU or install CUDA support.'}, 400)
                     info = None if cached else inspect_video(temp)
-                    job, reused = self.app.library.add(sha.hexdigest(), filename[:180], temp, camera)
+                    job, reused = self.app.library.add(sha.hexdigest(), filename[:180], temp, camera, device=resolved_device)
                     if info and not reused:self.app.library.update(job['id'],**info)
                     if reused:
                         temp.unlink()

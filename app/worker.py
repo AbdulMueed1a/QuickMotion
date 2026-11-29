@@ -6,9 +6,10 @@ from app.validation import processing_error
 
 class Worker:
 
-    def __init__(self, library, python):
+    def __init__(self, library, python, cuda_python=None):
         self.library = library
         self.python = str(python)
+        self.cuda_python = cuda_python
         self.queue = queue.Queue()
         self.process = None
         self.current = None
@@ -39,13 +40,16 @@ class Worker:
         else:
             self.process.terminate()
 
-    def command(self, args, identifier):
+    def command(self, args, identifier, extra_env=None):
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         # Keep the desktop CPU policy even when the service was started from a shell.
+        env = {**os.environ, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '4', 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8'}
+        if extra_env:
+            env.update(extra_env)
         with self.process_lock:
             if self.stopping or identifier in self.cancelled:
                 raise RuntimeError('Capture cancelled.')
-            self.process = subprocess.Popen(args, cwd=self.library.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=flags, env={**os.environ, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '4', 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8'})
+            self.process = subprocess.Popen(args, cwd=self.library.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=flags, env=env)
         try:
             for line in self.process.stdout:
                 clean = re.sub('\\x1b\\[[0-9;]*[A-Za-z]', '', line).strip()
@@ -91,11 +95,20 @@ class Worker:
         source = Path(job['source'])
         if digest(source) != job['video_sha256']:
             raise ValueError('The input file changed; upload it again.')
+        device = job.get('device', 'cpu')
+        if device not in ('cpu', 'cuda'):
+            device = 'cpu'
+        cuda_setting = getattr(self, 'cuda_python', None)
+        gpu_python = cuda_setting() if callable(cuda_setting) else cuda_setting
+        python = str(gpu_python) if device == 'cuda' and gpu_python else self.python
+        extra_env = None
+        if python != self.python:
+            extra_env = {'PYTHONPATH': str(root / 'runtime/upstream') + os.pathsep + str(root)}
         attempt = self.library.data / 'captures' / identifier / str(time.time_ns())
         attempt.parent.mkdir(parents=True, exist_ok=True)
         recovery = job.get('recovery_run') or job.get('run')
         prior = Path(recovery) / 'raw_motion.npz' if recovery else None
-        args = [self.python, str(root / 'run.py'), '--video', str(source), '--output', str(attempt), '--camera', job['camera'], '--device', 'cpu', '--standard-rig']
+        args = [python, str(root / 'run.py'), '--video', str(source), '--output', str(attempt), '--camera', job['camera'], '--device', device, '--standard-rig']
         if prior and prior.is_file():
             from run import load_motion
             manifest = json.loads((prior.parent / 'manifest.json').read_text())
@@ -107,7 +120,7 @@ class Worker:
             self.library.log(identifier, 'Reusing saved recovery; inference is skipped.')
         self.library.update(identifier, run=str(attempt))
         try:
-            self.command(args, identifier)
+            self.command(args, identifier, extra_env) if extra_env else self.command(args, identifier)
         finally:
             # Keep a finished recovery even when export or a later retry fails.
             raw = attempt / 'raw_motion.npz'

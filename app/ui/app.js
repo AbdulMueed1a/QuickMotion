@@ -4,6 +4,7 @@ const state = {
   jobs: [],
   system: null,
   camera: "saved",
+  device: "auto",
   viewer: null,
   upload: null,
   error: "",
@@ -48,13 +49,27 @@ function cards(jobs) {
   return jobs.length ? `<div class="asset-grid">${jobs.map(card).join("")}</div>` : `<div class="empty-section"><h2>No captures yet</h2><p>Choose a video to create your first motion capture.</p><a class="action-button primary" href="/capture" data-route="/capture">New capture</a></div>`;
 }
 function capture() {
-  app.innerHTML = `<section class="capture-page"><div class="capture-card"><h1>New capture</h1><div class="capture-rule"></div><button id="drop-zone" class="drop-zone" type="button"><span class="upload-cloud" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg></span><strong>Choose a video or drop it here</strong><small>MP4, MOV or AVI · Up to 2 GB</small></button><div class="capture-options"><label>Camera <select id="camera-mode" name="camera"><option value="saved">Default (fixed camera for new videos)</option><option value="static">Fixed camera</option><option value="moving">Moving camera</option></select></label><span class="system-note">${state.system?.ready ? "Ready to capture." : "Capture service unavailable. Your library remains available."}</span></div>${state.upload !== null ? `<div class="upload-progress"><p>Uploading video · ${state.upload}%</p><div class="progress-track"><span class="progress-fill" style="width:${state.upload}%"></span></div></div>` : ""}${state.error ? `<p id="upload-error" class="system-note error" role="alert" tabindex="-1">${esc(state.error)}</p>` : ""}</div></section>`;
+  const cudaReady = Boolean(state.system?.cuda_available);
+  const cudaLabel = state.system?.device_name || "CUDA GPU";
+  const hasNvidia = Boolean(state.system?.nvidia_names?.length);
+  if (state.device === "cuda" && !cudaReady) state.device = "auto";
+  const systemNote = !state.system?.ready
+    ? "Capture service unavailable. Your library remains available."
+    : cudaReady
+      ? `Ready to capture · GPU available (${esc(cudaLabel)}).`
+      : hasNvidia
+        ? "Ready to capture · Using CPU (NVIDIA GPU detected, no CUDA PyTorch runtime)."
+        : "Ready to capture · Using CPU.";
+  app.innerHTML = `<section class="capture-page"><div class="capture-card"><h1>New capture</h1><div class="capture-rule"></div><button id="drop-zone" class="drop-zone" type="button"><span class="upload-cloud" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg></span><strong>Choose a video or drop it here</strong><small>MP4, MOV or AVI · Up to 2 GB</small></button><div class="capture-options"><label>Camera <select id="camera-mode" name="camera"><option value="saved">Default (fixed camera for new videos)</option><option value="static">Fixed camera</option><option value="moving">Moving camera</option></select></label><label>Device <select id="device-mode" name="device"><option value="auto">${cudaReady ? `Auto (GPU · ${esc(cudaLabel)})` : "Auto (CPU)"}</option><option value="cuda" ${cudaReady ? "" : "disabled"}>${cudaReady ? `GPU (CUDA · ${esc(cudaLabel)})` : "GPU (CUDA unavailable)"}</option><option value="cpu">CPU</option></select></label><span class="system-note">${systemNote}</span></div>${state.upload !== null ? `<div class="upload-progress"><p>Uploading video · ${state.upload}%</p><div class="progress-track"><span class="progress-fill" style="width:${state.upload}%"></span></div></div>` : ""}${state.error ? `<p id="upload-error" class="system-note error" role="alert" tabindex="-1">${esc(state.error)}</p>` : ""}</div></section>`;
   if (state.error) document.getElementById("upload-error").focus();
   const zone = document.getElementById("drop-zone"),
-    mode = document.getElementById("camera-mode");
+    mode = document.getElementById("camera-mode"),
+    deviceMode = document.getElementById("device-mode");
   if(state.error) zone.setAttribute("aria-describedby","upload-error");
   mode.value = state.camera;
   mode.onchange = () => (state.camera = mode.value);
+  deviceMode.value = state.device;
+  deviceMode.onchange = () => (state.device = deviceMode.value);
   zone.onclick = () => input.click();
   for (const t of ["dragenter", "dragover"])
     zone.addEventListener(t, (e) => {
@@ -129,7 +144,7 @@ function upload(video) {
   navigate("/capture");
   capture();
   const request = new XMLHttpRequest();
-  request.open("POST", `/api/jobs?camera=${state.camera}`);
+  request.open("POST", `/api/jobs?camera=${state.camera}&device=${state.device}`);
   request.setRequestHeader("X-Filename", encodeURIComponent(video.name));
   request.setRequestHeader("Content-Type", "application/octet-stream");
   request.upload.onprogress = (e) => {
@@ -360,9 +375,13 @@ input.onchange = () => {
 const profile = document.getElementById("profile-popover");
 function showSystem() {
   const system = state.system || {};
-  profile.innerHTML = `<strong>System status</strong><p>${system.ready ? "Ready to capture" : "Capture service unavailable"}</p>${!system.ready ? `<p>Missing: ${esc((system.missing || []).join(", "))}. Copy or extract the complete portable folder and restart.</p>` : ""}${(system.warnings || []).map(message => `<p>${esc(message)}</p>`).join("")}<p>Processing: CPU</p><p>NVIDIA GPU: ${esc(system.hardware_checked ? system.nvidia_names?.join(", ") || "None detected" : "Not checked")}</p><p>CUDA: ${system.cuda_checked ? system.cuda_available ? "Available" : "Unavailable in this build" : "Not checked"}</p><p>${system.checking ? "Checking…" : system.checked_at ? "Last checked: " + esc(date(system.checked_at)) : ""}</p><button class="action-button" id="recheck-system" ${system.checking ? "disabled" : ""}>Recheck</button>`;
+  profile.innerHTML = `<strong>System status</strong><p>${system.ready ? "Ready to capture" : "Capture service unavailable"}</p>${!system.ready ? `<p>Missing: ${esc((system.missing || []).join(", "))}. Copy or extract the complete portable folder and restart.</p>` : ""}${(system.warnings || []).map(message => `<p>${esc(message)}</p>`).join("")}<p>Processing: ${system.cuda_available ? "Auto (GPU when available, else CPU)" : "CPU"}</p><p>NVIDIA GPU: ${esc(system.hardware_checked ? system.nvidia_names?.join(", ") || "None detected" : "Not checked")}</p><p>CUDA: ${system.cuda_checked ? system.cuda_available ? `Available (${esc(system.device_name || "CUDA")})` : "Unavailable in this build" : "Not checked"}</p><p>${system.checking ? "Checking…" : system.checked_at ? "Last checked: " + esc(date(system.checked_at)) : ""}</p><button class="action-button" id="recheck-system" ${system.checking ? "disabled" : ""}>Recheck</button>`;
   document.getElementById("recheck-system").onclick = async () => {
-    try { state.system = await api("/api/system/recheck", {method:"POST"}); showSystem(); }
+    try {
+      state.system = await api("/api/system/recheck", {method:"POST"});
+      showSystem();
+      if (decodeURI(location.pathname) === "/capture") capture();
+    }
     catch(error) { toast(error.message); }
   };
 }
@@ -385,7 +404,11 @@ setInterval(async () => {
       .map((j) => j.id + j.status + j.stage + j.hidden)
       .join("|");
     if (before !== after) render();
-    if (!profile.hidden && state.system?.checking) { state.system = await api("/api/system"); showSystem(); }
+    if (state.system?.checking) {
+      state.system = await api("/api/system");
+      if (!profile.hidden) showSystem();
+      if (decodeURI(location.pathname) === "/capture") capture();
+    }
   } catch {}
 }, 2500);
 Promise.all([refresh(), api("/api/system").then((d) => (state.system = d))])

@@ -67,14 +67,15 @@ class Library:
                     self.save()
                 return job
 
-    def add(self, sha, name, source, camera='saved'):
+    def add(self, sha, name, source, camera='saved', device='cpu'):
         with self.lock:
             existing = self.find(sha, camera)
             if existing:
                 return (existing, True)
             camera = 'static' if camera == 'saved' else camera
+            device = 'cuda' if device == 'cuda' else 'cpu'
             identifier = hashlib.sha256((sha + self.engine + camera).encode()).hexdigest()[:20]
-            job = dict(id=identifier, name=name, status='queued', stage='Queued', created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), video_sha256=sha, signature=self.engine, camera=camera, source=str(source), run='', files={'video':str(source),'playback':str(source)}, logs=[], progress=0, model='GVHMR · single camera', fps=30, duration=0, width=0, height=0, demo=False, hidden=False)
+            job = dict(id=identifier, name=name, status='queued', stage='Queued', created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), video_sha256=sha, signature=self.engine, camera=camera, device=device, source=str(source), run='', files={'video':str(source),'playback':str(source)}, logs=[], progress=0, model='GVHMR · single camera', fps=30, duration=0, width=0, height=0, demo=False, hidden=False)
             self.jobs[identifier] = job
             self.save()
             return (job, False)

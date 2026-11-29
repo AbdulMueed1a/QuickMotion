@@ -29,8 +29,9 @@ def verify_upstream():
     spec=importlib.util.find_spec('gvhmr')
     if spec is None or not spec.origin or Path(spec.origin).resolve()!=(checkout/'gvhmr/__init__.py').resolve():
         raise RuntimeError('Use this pipeline environment and its pinned GVHMR checkout')
-    commit=subprocess.check_output(['git','-C',str(checkout),'rev-parse','HEAD'],text=True).strip()
-    changed=subprocess.check_output(['git','-C',str(checkout),'status','--porcelain','--untracked-files=no'],text=True).strip()
+    safe=['-c',f'safe.directory={checkout.resolve().as_posix()}']
+    commit=subprocess.check_output(['git',*safe,'-C',str(checkout),'rev-parse','HEAD'],text=True).strip()
+    changed=subprocess.check_output(['git',*safe,'-C',str(checkout),'status','--porcelain','--untracked-files=no'],text=True).strip()
     if commit!=UPSTREAM_COMMIT or changed:
         raise RuntimeError('GVHMR source differs from the pinned clean release; preserve and inspect it')
     return dict(commit=commit,path=str(checkout.resolve()),tracked_changes=False)
