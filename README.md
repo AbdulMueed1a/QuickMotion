@@ -207,6 +207,45 @@ QuickMotion/
 
 ---
 
+## Troubleshooting
+
+### `git rev-parse` fails with exit code 128 on a different machine
+
+This is a Git safe-directory error. Git blocks access to folders it did not create under your current Windows user account. Run this once in PowerShell from the QuickMotion folder:
+
+```powershell
+git config --global --add safe.directory (Resolve-Path runtime/upstream).Path.Replace('\','/')
+```
+
+Then re-run `setup.ps1`. The script also sets `-c safe.directory=...` automatically for all its own git calls, so this is only needed if you are running git manually.
+
+### CUDA PyTorch install fails
+
+**Do not use a separate pip install command.** Use the official setup script with the `cu126` flag:
+
+```powershell
+.\setup.ps1 -TorchBackend cu126
+```
+
+This installs `torch==2.7.1+cu126` from the official PyTorch wheel index. If a CPU PyTorch is already installed, `uv pip install` will replace it cleanly. Requirements:
+
+- NVIDIA GPU with CUDA 12.x driver support
+- At least 4 GB VRAM recommended
+- ~3 GB extra disk space for CUDA wheels
+
+If the install still fails, check the error message. Common causes: no internet, insufficient disk space, or a pip conflict from a previous partial install. Delete `.venv/` and re-run setup from scratch:
+
+```powershell
+Remove-Item -Recurse -Force .venv
+.\setup.ps1 -TorchBackend cu126
+```
+
+### GPU benchmark runs all fail
+
+The benchmark calls `run.py` which checks the pinned GVHMR commit. If the project was copied from another machine, the git safe-directory check may fail even though the code is correct. Apply the fix above first.
+
+---
+
 ## Known limitations
 
 - **One person per video.** When multiple people are in frame, the tracker follows one primary subject.

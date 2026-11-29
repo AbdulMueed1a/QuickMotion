@@ -6,14 +6,19 @@ Set-Location -LiteralPath $PSScriptRoot
 & ./install_ffprobe.ps1
 $revision='e3876097a9c4d9c1758d058d9e70c64f0cdba4c4'
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw 'Install uv from https://docs.astral.sh/uv/getting-started/installation/ first.' }
+# Build safe.directory override for git - needed when folder is owned by another user (e.g. copied from another machine)
+$upstreamResolved=(Resolve-Path -LiteralPath 'runtime/upstream' -ErrorAction SilentlyContinue)
+$upstreamPath=if ($upstreamResolved) { $upstreamResolved.Path } else { Join-Path $PSScriptRoot 'runtime/upstream' }
+$safeDir="safe.directory=$($upstreamPath -replace '\\','/')"
 if (-not (Test-Path -LiteralPath 'runtime/upstream/.git')) {
     git clone https://github.com/ryanrudes/gvhmr.git runtime/upstream
     if ($LASTEXITCODE -ne 0) { throw 'GVHMR clone failed' }
-    git -C runtime/upstream checkout --detach $revision
+    git '-c' $safeDir -C runtime/upstream checkout --detach $revision
     if ($LASTEXITCODE -ne 0) { throw 'Pinned revision checkout failed' }
 }
-$actual=git -C runtime/upstream rev-parse HEAD
-if ($actual -ne $revision) { throw 'Existing GVHMR checkout differs from the pinned revision; preserve it and inspect before continuing.' }
+$actual=git '-c' $safeDir -C runtime/upstream rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw "git rev-parse failed (exit $LASTEXITCODE). Directory ownership mismatch -- run once: git config --global --add $safeDir" }
+if ($actual.Trim() -ne $revision) { throw 'Existing GVHMR checkout differs from the pinned revision; preserve it and inspect before continuing.' }
 if (-not (Test-Path -LiteralPath '.venv/Scripts/python.exe')) {
     uv venv .venv --python 3.12.12 --seed
     if ($LASTEXITCODE -ne 0) { throw 'Environment creation failed' }
